@@ -108,6 +108,11 @@ def getTrainMain(inst):
                 # 广东城际的信息由广铁代维护 信息方维护的内容不准
                 inst.bureau = "U"
                 inst.bureauName = "广东城际"
+                inst.runner = ""
+                if inst.diagramType == "":
+                    inst.diagramType = "管内"
+                else:
+                    inst.diagramType = inst.diagramType.replace("直通","管内")
             try:
                 inst.car = crj["data"]["trainDetail"]["trainsetTypeInfo"]["trainsetTypeName"]
                 if "重联" in inst.car:
@@ -137,7 +142,7 @@ def getTrainMain(inst):
                 tctemp.add(x["stationTrainCode"])
                 try:
                     updateStationBelongInfo(
-                        fix_ky_telecode(x["stationTelecode"]), BUREAU_CODE[x["station_corporation_code"].split("#")[0]], x["station_corporation_code"].split("#")[1])
+                        fix_ky_telecode(x["stationTelecode"]), BUREAU_SHORT_CODE[x["station_corporation_code"].split("#")[0]], x["station_corporation_code"].split("#")[1])
                 except:
                     # 暂时忽略无信息的车站段
                     pass
@@ -160,23 +165,6 @@ def getTrainMain(inst):
                         inst.car = "CRH1E-NG"
                     elif "CRH2A" in inst.car and style == "CRH3A_613":
                         inst.car = "CRH2A (统型)"
-                    elif "CR200J" in inst.car and "-C" in inst.car and style in CAR_STYLE_CODE_MAP:
-                        if inst.car == "" or inst.car == "CR200J-C":
-                            req = get("https://mobile.12306.cn/wxxcx/openplatform-inner/miniprogram/wifiapps/appFrontEnd/v2/lounge/open-smooth-common/trainStyleBatch/getCarDetail",
-                                      data={
-                                          "carCode": "",
-                                          "trainCode": inst.number,
-                                          "runningDay": inst._beginDay,
-                                          "reqType": "form"
-                                      })
-                            try:
-                                inst.car = CAR_STYLE_CODE_MAP[style].replace(
-                                    "CR200JC", fix_cr200j_series(req.json()["content"]["data"]["carCode"]))
-                            except:
-                                inst.car = ""
-                        else:
-                            inst.car = CAR_STYLE_CODE_MAP[style].replace(
-                                "CR200JC", inst.car)
                     elif style == "CRH1_668":
                         req = post("https://mobile.12306.cn/wxxcx/openplatform-inner/miniprogram/wifiapps/appFrontEnd/v2/lounge/open-smooth-common/qrCode/getDeptByTrainCode",
                                    data={
@@ -211,13 +199,12 @@ def getTrainMain(inst):
             if inst.car in CAR_STYLE_NAME_MAP:  # 普速
                 inst.car = CAR_STYLE_NAME_MAP[inst.car]
         except Exception as e:
-            return getTrainMainDowngrade(inst)
+            return inst
     return inst
 
 
 def getTrainMainDowngrade(inst):
-    '''涉及停靠不上网售票车站车次时 wxxcx查不到 舍弃部分信息分类查询'''
-    LOGGER.warning(f"{inst.number} ({inst.code}) 被动降级")
+    '''补齐wxxcx没有提供完整的信息'''
     if len(inst.rundays) == 0:
         raise LookupError
 
@@ -226,38 +213,47 @@ def getTrainMainDowngrade(inst):
     r = get(
         f"https://mobile.12306.cn/weixin/wxcore/queryByTrainNo?train_no={inst.code}&depart_date={datetime.datetime.strptime(inst._beginDay,'%Y%m%d').strftime('%Y-%m-%d')}")
     d = r.json()
-    for x in d["data"]["data"]:
-        inst.timetable.append({
-            "trainCode": x["station_train_code"],
-            "day": int(x["arrive_day_diff"]),
-            "arrive": x["arrive_time"],
-            "depart": x["start_time"],
-            "station": x["station_name"].replace(" ", ""),
-            "stationTelecode": x["station_telecode"],
-            "stopTime": int(x["stopover_time"].replace("分钟", "") if "分钟" in x["stopover_time"] else 0),
-            "runTime": int(x["running_time"].split(":")[0])*60 + int(x["running_time"].split(":")[1])
-        })
-        updatePassTrain(
-            fix_ky_telecode(x["station_telecode"]), inst
-        )
-    if inst.number.startswith("G"):
-        inst.type = "高速"
-    elif inst.number.startswith("D") or inst.number.startswith("C"):
-        inst.type = "动车"
-    elif inst.number.startswith("S"):
-        inst.type = "市域"
-    else:
-        if d["data"]["data"][0]["train_class_name"] in ["高速", "动车"]:
-            inst.type = d["data"]["data"][0]["train_class_name"]
+
+    if inst.timetable == []:
+        for x in d["data"]["data"]:
+            inst.timetable.append({
+                "trainCode": x["station_train_code"],
+                "day": int(x["arrive_day_diff"]),
+                "arrive": x["arrive_time"],
+                "depart": x["start_time"],
+                "station": x["station_name"].replace(" ", ""),
+                "stationTelecode": x["station_telecode"],
+                "stopTime": int(x["stopover_time"].replace("分钟", "") if "分钟" in x["stopover_time"] else 0),
+                "runTime": int(x["running_time"].split(":")[0])*60 + int(x["running_time"].split(":")[1])
+            })
+            updatePassTrain(
+                fix_ky_telecode(x["station_telecode"]), inst
+            )
+        if inst.timetable == []:
+            # 仍然为空视为错误的 rundays 数据
+            raise LookupError(f"{inst.number} ({inst.code}) 实际无图，自动舍弃")
+
+    if inst.type == "":
+        if inst.number.startswith("G"):
+            inst.type = "高速"
+        elif inst.number.startswith("D") or inst.number.startswith("C"):
+            inst.type = "动车"
+        elif inst.number.startswith("S"):
+            inst.type = "市域"
         else:
-            if d["data"]["data"][0]["service_type"] == "0":
-                # 非空
-                inst.type = d["data"]["data"][0]["train_class_name"].replace(
-                    "快慢", "普慢")
+            if d["data"]["data"][0]["train_class_name"] in ["高速", "动车"]:
+                inst.type = d["data"]["data"][0]["train_class_name"]
             else:
-                inst.type = "新空调" + \
-                    d["data"]["data"][0]["train_class_name"].replace(
-                        "快慢", "普慢")
+                if d["data"]["data"][0]["service_type"] == "0":
+                    # 非空
+                    inst.type = d["data"]["data"][0]["train_class_name"]
+                else:
+                    inst.type = "新空调" + \
+                        d["data"]["data"][0]["train_class_name"]
+
+    if inst.diagramType == "":
+        # WIP: 自助推算
+        pass
 
     # r = post("https://mobile.12306.cn/wxxcx/wechat/bigScreen/queryTrainBureau", data={
     #    "queryDate": inst._beginDay,
@@ -295,37 +291,6 @@ def getTrainRundays(inst):
     else:
         raise LookupError(f"{inst.number} ({inst.code}) 开行日查询回报14日内无计划，自动舍弃")
 
-    return inst
-
-
-def getTrainKind(inst):
-    '''获取车种（丐版时刻表）'''
-    raise DeprecationWarning
-    if inst.number.startswith("G"):
-        inst.type = "高速"
-    elif inst.number.startswith("D") or inst.number.startswith("C"):
-        inst.type = "动车"
-    elif inst.number.startswith("S"):
-        inst.type = "市域"
-    else:
-        r = get(
-            f"https://mobile.12306.cn/weixin/wxcore/queryByTrainNo?train_no={inst.code}&depart_date={datetime.datetime.strptime(inst._beginDay,'%Y%m%d').strftime('%Y-%m-%d')}")
-        d = r.json()
-        if len(d["data"]["data"]) == 0:
-            return inst
-
-        if d["data"]["data"][0]["train_class_name"] in ["高速", "动车"]:
-            inst.type = d["data"]["data"][0]["train_class_name"]
-        else:
-            if d["data"]["data"][0]["service_type"] == "0":
-                # 非空
-                inst.type = d["data"]["data"][0]["train_class_name"].replace(
-                    "快慢", "普慢")
-            else:
-                inst.type = "新空调" + \
-                    d["data"]["data"][0]["train_class_name"].replace(
-                        "快慢", "普慢")
-    LOGGER.debug(f"车次车种 {inst.number}: 完成")
     return inst
 
 
@@ -385,7 +350,7 @@ def getStopDistanceAndDiagram(inst):
                     if inst.number.startswith("S"):
                         inst.diagramType = ""
                     else:
-                        inst.diagramType = inf[1]
+                        inst.diagramType = inf[1].replace("管内","局管")
 
                 if inst.diagram == []:
                     for x in inst.numberFull:

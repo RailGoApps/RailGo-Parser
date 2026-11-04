@@ -131,6 +131,23 @@ def getSameCityStations(inst):
         LOGGER.exception(e)
         return inst
 
+def getKyBureauBackup(inst):
+    if inst.bureau != "":
+        return inst
+    if "客" not in inst.type:
+        return inst
+    try:
+        # WIP: 显然这里开销有点巨大了
+        # 但是没办法，得节约内存
+        req = post("https://www.12306.cn/index/otn/index12306/queryAllCacheSaleTime")
+        for x in req.json()["data"]:
+            if x["station_telecode"] == inst.telecode:
+                inst.bureau = BUREAU_SHORT_CODE[x["bureau_code"]]
+                return inst
+    except Exception as e:
+        LOGGER.exception(e)
+        return inst
+
 def get95572TmismList():
     try:
         req = post("https://www.kyxtpt.com/base/api/v1/travel-train-station/page",

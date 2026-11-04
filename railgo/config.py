@@ -7,35 +7,11 @@ import logging.handlers
 # 枚举车次列表
 TRAIN_KIND_KEYWORDS = [
     "K", "T", "Z", "G", "D", "C", "Y", "L", "S",
+    "X", "V", "N", # 适应26版新格式
     "1", "2", "3", "4", "5", "6", "7", "8"  # 无冠
 ]
 
 # 路局代码数据
-BUREAU_CODE = {
-    "B": "哈尔滨局",
-    "X": "香港铁路公司",
-    "T": "沈阳局",
-    "P": "北京局",
-    "V": "太原局",
-    "C": "呼和浩特局",
-    "F": "郑州局",
-    "N": "武汉局",
-    "Y": "西安局",
-    "K": "济南局",
-    "H": "上海局",
-    "G": "南昌局",
-    "Q": "广铁集团",
-    "Z": "南宁局",
-    "W": "成都局",
-    "M": "昆明局",
-    "J": "兰州局",
-    "R": "乌鲁木齐局",
-    "O": "青藏铁路公司",
-    "U": "广东城际",
-    "I": "边境口岸",
-    "-": "国际联运"
-}
-
 BUREAU_SHORT_CODE = {
     "B": "哈局",
     "X": "港铁",
@@ -62,25 +38,25 @@ BUREAU_SHORT_CODE = {
 }
 
 BUREAU_SGCODE = {
-    "哈": "哈尔滨局",
-    "沈": "沈阳局",
-    "京": "北京局",
-    "太": "太原局",
-    "呼": "呼和浩特局",
-    "郑": "郑州局",
-    "武": "武汉局",
-    "西": "西安局",
-    "济": "济南局",
-    "上": "上海局",
-    "南": "南昌局",
-    "广": "广铁集团",
-    "宁": "南宁局",
-    "成": "成都局",
-    "昆": "昆明局",
-    "兰": "兰州局",
-    "乌": "乌鲁木齐局",
-    "青": "青藏铁路公司",
-    "口": "边境口岸"
+    "哈": "哈局",
+    "沈": "沈局",
+    "京": "京局",
+    "太": "太局",
+    "呼": "呼局",
+    "郑": "郑局",
+    "武": "武局",
+    "西": "西局",
+    "济": "济局",
+    "上": "上局",
+    "南": "南局",
+    "广": "广铁",
+    "宁": "宁局",
+    "成": "成局",
+    "昆": "昆局",
+    "兰": "兰局",
+    "乌": "乌局",
+    "青": "青藏",
+    "口": "口岸"
 }
 
 BUREAU_KYD_MAP = {
@@ -157,7 +133,7 @@ CAR_STYLE_CODE_MAP = {
     'CR400BF-C_549': 'CR400BF-C (多功能座)',
     'CR400BF-C_563': 'CR400BF-C (“瑞雪迎春”冬奥版)',
     
-    'CR400AF-Z_578': 'CR400AF-Z (地方自购版)',
+    'CR400AF-Z_578': 'CR400AF-Z',
     'CR400AF-BZ_1283': 'CR400AF-BZ',
     'CR400AF-S': 'CR400AF-S',
     'CR400AF-AS_1254': 'CR400AF-AS',
@@ -303,6 +279,7 @@ PIPE_POOL = ThreadPoolExecutor(20)
 PIPE_TRAIN_PROCESSORS = [
     "getTrainRundays",
     "getTrainMain",
+    "getTrainMainDowngrade",
     "getTrainMap",
     "getStopDistanceAndDiagram",
     "getTrainDistanceCRGT",
@@ -312,7 +289,8 @@ PIPE_TRAIN_PROCESSORS = [
 PIPE_STATION_PROCESSORS = [
     "getDetailedFreightInfo",
     "getLevel",
-    "getSameCityStations"
+    "getSameCityStations",
+    "getKyBureauBackup"
 ]
 PIPE_TRAIN_EXPORTERS = [
     "EXPORTER.exportTrainInfo"
