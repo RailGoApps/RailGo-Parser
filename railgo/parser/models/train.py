@@ -1,29 +1,31 @@
 class TrainModel(object):
     '''客运列车数据结构'''
-    number = ""
-    numberFull = []
-    numberKind = ""
-    code = ""
-    type = ""
-    diagramType = ""
 
-    bureau = ""
-    bureauName = ""
-    runner = ""
-    carOwner = ""
-    car = ""
+    def __init__(self):
+        self.number = ""
+        self.numberFull = []
+        self.numberKind = ""
+        self.code = ""
+        self.type = ""
+        self.diagramType = ""
 
-    diagram = []
-    timetable = []
-    spend = 0
-    rundays = []
-    route = []
+        self.bureau = ""
+        self.bureauName = ""
+        self.runner = ""
+        self.carOwner = ""
+        self.car = ""
 
-    isFuxing = False
-    isReconnection = False
+        self.diagram = []
+        self.timetable = []
+        self.spend = 0
+        self.rundays = []
+        self.route = []
 
-    _beginDay = ""
-    _dataBeginDay = ""
+        self.isFuxing = False
+        self.isReconnection = False
+
+        self._beginDay = ""
+        self._dataBeginDay = ""
 
     def toJson(self):
         return {

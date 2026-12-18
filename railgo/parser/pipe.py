@@ -69,7 +69,7 @@ def station(inst, pbar):
             LOGGER.exception(e)
             LOGGER.critical(f"{inst.name} ({inst.telecode}) 车站存储错误")
     pbar.update(1)
-    LOGGER.info(f"{inst.number} ({inst.telecode}) 车站完成")
+    LOGGER.info(f"{inst.name} ({inst.telecode}) 车站完成")
     time.sleep(0.02)
 
 
