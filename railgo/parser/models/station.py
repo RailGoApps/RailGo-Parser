@@ -1,20 +1,21 @@
 class StationModel(object):
-    bureau = ""
-    belong = ""
-    name = ""
-    tmism = "未知"
-    tmismAlias = []
-    level = "未知"
-    telecode = ""
-    telecodeAlias = []
-    pinyin = ""
-    pinyinTriple = ""
-    lines = []
-    type = []  # 货 客 高 行 运
-    province = ""
-    city = ""
-    trainList = []
-    sameCityStationList = []
+    def __init__(self):
+        self.bureau = ""
+        self.belong = ""
+        self.name = ""
+        self.tmism = "未知"
+        self.tmismAlias = []
+        self.level = "未知"
+        self.telecode = ""
+        self.telecodeAlias = []
+        self.pinyin = ""
+        self.pinyinTriple = ""
+        self.lines = []
+        self.type = []  # 货 客 高 行 运
+        self.province = ""
+        self.city = ""
+        self.trainList = []
+        self.sameCityStationList = []
 
     def toJson(self):
         return {

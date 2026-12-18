@@ -5,6 +5,7 @@ from railgo.parser.utils.client_app import *
 from railgo.parser.utils.client_web import *
 from railgo.parser.parse.station import *
 from railgo.parser.utils.datafixer import *
+from railgo.parser.utils.rundays import select_begin_day
 import datetime
 import time
 
@@ -283,9 +284,11 @@ def getTrainRundays(inst):
             rundays.append(x["date"])
 
     inst.rundays = rundays
-    inst._beginDay = list(filter(lambda date: datetime.datetime.strptime(date, '%Y%m%d') >=
-                                 datetime.datetime.now(), inst.rundays))[0]
-    if (datetime.datetime.strptime(inst._beginDay, "%Y%m%d") - datetime.datetime.now()).days < 14:
+    today = datetime.date.today()
+    inst._beginDay = select_begin_day(inst.rundays, today)
+    if inst._beginDay is None:
+        raise LookupError(f"{inst.number} ({inst.code}) 开行日查询回报无有效开行日，自动舍弃")
+    if (datetime.datetime.strptime(inst._beginDay, "%Y%m%d").date() - today).days < 14:
         inst.bureau = j["bureau_code"]
         inst.bureauName = BUREAU_SHORT_CODE.get(inst.bureau, "未知")
     else:
