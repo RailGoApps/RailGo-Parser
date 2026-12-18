@@ -38,8 +38,8 @@ class StationModel(object):
         }
 
     @classmethod
-    def fromJson(self, json_data):
-        station = self()
+    def fromJson(cls, json_data):
+        station = cls()
         
         field_mapping = {
             "name": "name",

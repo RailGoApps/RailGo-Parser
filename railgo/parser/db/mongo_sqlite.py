@@ -22,18 +22,15 @@ class MongoSQLiteExporter(MongoJsonExporter):
             try:
                 cursor.execute("INSERT INTO trains (code, number, numberFull, numberKind, bureau, bureauName, type, diagramType, runner, car, carOwner, diagram, timetable, spend, rundays, route, isFuxing) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
                             (d["code"], d["number"], self._serializeJSON(d["numberFull"]), d["numberKind"], d["bureau"], d["bureauName"], d["type"], d["diagramType"], d["runner"], d["car"], d["carOwner"], self._serializeJSON(d["diagram"]), self._serializeJSON(d["timetable"]), int(d["spend"]), self._serializeJSON(d["rundays"]), self._serializeJSON(d["route"]), int(d["isFuxing"])))
-                db.commit()
             except Exception as e:
                 print(e)
-                db.rollback()
         for d in self.stationInfoList():
             try:
                 cursor.execute("INSERT INTO stations (telecode, telecodeAlias, pinyin, pinyinTriple, tmism, tmismAlias, name, level, bureau, belong, province, city, sameCityStations, lines, type, trainList) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
                             (d["telecode"], self._serializeJSON(d["telecodeAlias"]), d["pinyin"], d["pinyinTriple"], d["tmism"], self._serializeJSON(d["tmismAlias"]), d["name"], d["level"], d["bureau"], d["belong"], d["province"], d["city"], self._serializeJSON(d["sameCityStationList"]), self._serializeJSON(d["lines"]), self._serializeJSON(d["type"]), self._serializeJSON(d["trainList"])))
-                db.commit()
             except Exception as e:
                 print(e)
-                db.rollback()
+        db.commit()
         db.close()
 
     def _serializeJSON(self, obj):

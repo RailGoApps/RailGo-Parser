@@ -1,5 +1,6 @@
 from pymongo import MongoClient
 import json
+import os
 
 from railgo.parser.db.base import ExporterBase
 
@@ -13,6 +14,7 @@ class MongoJsonExporter(ExporterBase):
         self.train_collection = self.db['trains']
         self.station_collection = self.db['stations']
         self.export_location = location
+        os.makedirs(os.path.dirname(location) or ".", exist_ok=True)
 
     def clear(self):
         '''避免人工导出时误清理'''

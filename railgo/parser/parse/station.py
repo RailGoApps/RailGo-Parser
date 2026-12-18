@@ -48,7 +48,7 @@ def getHYFWList():
     for x in req.json()["data"]:
         i = StationModel()
         i.type = ["货"]
-        i.name = re.sub("\(*境\)*", "", x["hzzm"])
+        i.name = re.sub(r"\(*境\)*", "", x["hzzm"])
         i.telecode = x["dbm"]
         i.tmism = x["tmism"]
         i.bureau = BUREAU_SGCODE[x["ljjc"]]
@@ -226,6 +226,8 @@ def updateStationBelongInfo(station, bureau, belong):
 
 def updatePassTrain(station, train):
     s = EXPORTER.getStation(station)
+    if s is None:
+        return
     if "客" not in s["type"]:
         s["type"].append("客")
         if "通" in s["type"]:
