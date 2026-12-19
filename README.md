@@ -63,9 +63,10 @@ RailGo 后端爬虫主代码。
 - @zlk-sys 
 - @TKP30
 - @mstouk57g
+- @tangyuan0821
 
 其余提供帮助的人士：
 - @XieXiLin
 
 ### 参考
-- http://www.ldbb.cn/news/7281.html
+- https://api.railgo.dev/
