@@ -12,7 +12,7 @@ import time
 
 def getTrainList():
     '''获取全部车次列表 生成器'''
-    _cachedTrainIDs = []
+    _cachedTrainIDs = set()
     for x in range(7):
         for key in TRAIN_KIND_KEYWORDS:
             req = get(
@@ -21,7 +21,7 @@ def getTrainList():
             for car in jr["data"]:
                 if car["train_code"] in _cachedTrainIDs:
                     continue
-                _cachedTrainIDs.append(car["train_code"])
+                _cachedTrainIDs.add(car["train_code"])
                 inst = TrainModel()
                 inst.number = car["ticket_no"]
                 inst.code = car["train_code"]
@@ -385,9 +385,9 @@ def getTrainDistanceCRGT(inst):
             "sign": ""
         })
         d = r.json()
-        ds = d["data"]["trainScheduleList"]
         if d["code"] != 0:
             return inst
+        ds = d["data"]["trainScheduleList"]
 
         distance_cache = [0]
         for x in range(len(inst.timetable)):

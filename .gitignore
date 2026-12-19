@@ -5,3 +5,4 @@ export/
 railgo.log
 railgo.log.*
 devtest.py
+.idea/

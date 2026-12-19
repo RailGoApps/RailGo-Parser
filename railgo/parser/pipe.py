@@ -27,6 +27,7 @@ def train(inst, pbar):
             inst = eval(x)(inst)
         except LookupError as e:
             LOGGER.info(f"{inst.number} ({inst.code}) 流程 {x} 错误：{sys.exc_info()[1]}")
+            pbar.update(1)
             return
         except Exception as e:
             # 防御不同步
@@ -55,6 +56,7 @@ def station(inst, pbar):
             inst = eval(x)(inst)
         except LookupError:
             LOGGER.info(f"{inst.name} ({inst.telecode}) 车站流程 {x} 错误：{sys.exc_info()[1]}")
+            pbar.update(1)
             return
         except Exception as e:
             # 防御不同步
