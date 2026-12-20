@@ -1,12 +1,12 @@
 '''客运列车核心抓取'''
 from railgo.config import *
 from railgo.parser.models.train import TrainModel
-from railgo.parser.utils.client_app import *
 from railgo.parser.utils.client_web import *
 from railgo.parser.parse.station import *
 from railgo.parser.utils.datafixer import *
 from railgo.parser.utils.rundays import select_begin_day
 import datetime
+import re
 import time
 
 
@@ -34,6 +34,8 @@ def getTrainList():
 
 def getTrainMap(inst):
     '''获取列车运行的地图坐标点'''
+    # WIP: 算路服务替代
+    raise DeprecationWarning
     req = post("https://mobile.12306.cn/wxxcx/wechat/main/getTrainMapLine", data={
         "version": "v2",
         "trainNo": inst.code
@@ -111,9 +113,9 @@ def getTrainMain(inst):
                 inst.bureauName = "广东城际"
                 inst.runner = ""
                 if inst.diagramType == "":
-                    inst.diagramType = "管内"
+                    inst.diagramType = "局管"
                 else:
-                    inst.diagramType = inst.diagramType.replace("直通","管内")
+                    inst.diagramType = inst.diagramType.replace("直通", "局管")
             try:
                 inst.car = crj["data"]["trainDetail"]["trainsetTypeInfo"]["trainsetTypeName"]
                 if "重联" in inst.car:
@@ -234,35 +236,77 @@ def getTrainMainDowngrade(inst):
             # 仍然为空视为错误的 rundays 数据
             raise LookupError(f"{inst.number} ({inst.code}) 实际无图，自动舍弃")
 
-    if inst.type == "":
-        if inst.number.startswith("G"):
-            inst.type = "高速"
-        elif inst.number.startswith("D") or inst.number.startswith("C"):
-            inst.type = "动车"
-        elif inst.number.startswith("S"):
-            inst.type = "市域"
-        else:
-            if d["data"]["data"][0]["train_class_name"] in ["高速", "动车"]:
-                inst.type = d["data"]["data"][0]["train_class_name"]
+    kind = "" if inst.number[0].isdigit() else inst.number[0]
+    digits = int(inst.number.replace(kind, ""))
+    # 铁客[2026]74号 附1范围
+    if kind == "X":
+        inst.type = "新高速动车"
+    elif kind == "G":
+        inst.type = "高速动车"
+        if inst.diagramType == "":
+            if digits >= 5000:
+                inst.diagramType = "局管"
             else:
-                if d["data"]["data"][0]["service_type"] == "0":
-                    # 非空
-                    inst.type = d["data"]["data"][0]["train_class_name"]
-                else:
-                    inst.type = "新空调" + \
-                        d["data"]["data"][0]["train_class_name"]
-
-    if inst.diagramType == "":
-        # WIP: 自助推算
-        pass
-
-    # r = post("https://mobile.12306.cn/wxxcx/wechat/bigScreen/queryTrainBureau", data={
-    #    "queryDate": inst._beginDay,
-    #    "trainCode": inst.number
-    # })
-    # d = r.json()
-    # inst.bureau = d["data"]["bureau_code"]
-    # inst.bureauName = BUREAU_SHORT_CODE.get(inst.bureau, "未知")
+                inst.diagramType = "直通"
+    elif kind in ["T", "K"]:
+        inst.type = "动车"
+        if inst.diagramType == "":
+            if digits >= 5000:
+                inst.diagramType = "局管"
+            else:
+                inst.diagramType = "直通"
+    elif kind == "D":
+        if digits <= 2000:
+            if inst.diagramType == "":
+                inst.diagramType = "直通"
+            inst.type = "普速动集"
+        elif digits <= 2500:
+            if inst.diagramType == "":
+                inst.diagramType = "直通"
+            inst.type = "快速动集"
+        elif digits <= 2999:
+            if inst.diagramType == "":
+                inst.diagramType = "局管"
+            inst.type = "快速动集"
+        elif digits >= 3000:
+            if inst.diagramType == "":
+                inst.diagramType = "局管"
+            inst.type = "普速动集"
+    elif kind == "C":
+        inst.type = "动车"
+        if inst.diagramType == "":
+            inst.diagramType = "局管"
+    elif kind == "S":
+        inst.type = "市域"
+        if inst.diagramType == "":
+            inst.diagramType = "局管"
+    elif kind in ["Z", "N"]:
+        inst.type = ["", "新空调", "新空调"][int(
+            d["data"]["data"][0]["service_type"])] + d["data"]["data"][0]["train_class_name"]
+        if inst.diagramType == "":
+            if digits <= 1000:
+                inst.diagramType = "直通"
+            else:
+                inst.diagramType = "局管"
+    elif kind == "V":
+        inst.type = ["", "空调", "新空调"][int(
+            d["data"]["data"][0]["service_type"])] + d["data"]["data"][0]["train_class_name"]
+        if inst.diagramType == "":
+            if digits <= 3000 or 6001 <= digits <= 6499 or 7001 <= digits <= 7999:
+                inst.diagramType = "直通"
+            else:
+                inst.diagramType = "局管"
+    elif kind == "Y":
+        inst.type = ["", "空调", "新空调"][int(
+            d["data"]["data"][0]["service_type"])] + d["data"]["data"][0]["train_class_name"]
+        if digits <= 99 or 300 <= digits <= 599 or 1000 <= digits <= 1999:
+            inst.diagramType = "直通"
+        elif digits <= 4999:
+            inst.diagramType = "局管"
+        elif 5000 <= digits <= 6999 or 9000 <= digits <= 9599:
+            inst.diagramType = "直通临客"
+        else:
+            inst.diagramType = "局管临客"
 
     return inst
 
@@ -353,7 +397,7 @@ def getStopDistanceAndDiagram(inst):
                     if inst.number.startswith("S"):
                         inst.diagramType = ""
                     else:
-                        inst.diagramType = inf[1].replace("管内","局管")
+                        inst.diagramType = inf[1].replace("管内", "局管")
 
                 if inst.diagram == []:
                     for x in inst.numberFull:
