@@ -49,8 +49,8 @@ class TrainModel(object):
         }
 
     @classmethod
-    def fromJson(self, json_data):
-        train = self()
+    def fromJson(cls, json_data):
+        train = cls()
         field_mapping = {
             "number": "number",
             "numberFull": "numberFull",

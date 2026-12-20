@@ -1,7 +1,5 @@
 requests
-flask
 pycryptodome
-datetime
 pymongo
 retry
 pypinyin

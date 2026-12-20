@@ -1,6 +1,4 @@
 '''网络Base'''
-from regex import F
-
 from railgo.config import LOGGER
 import requests
 import requests.utils
@@ -11,7 +9,11 @@ import warnings
 warnings.filterwarnings('ignore')
 
 @retry.retry(tries=5, delay=5)
-def get(url, headers={}, data={}):
+def get(url, headers=None, data=None):
+    if headers is None:
+        headers = {}
+    if data is None:
+        data = {}
     tc = 0
     while tc < 5:
         try:
@@ -28,7 +30,13 @@ def get(url, headers={}, data={}):
     raise ConnectionRefusedError("Too fast or data error")
 
 @retry.retry(tries=5, delay=5)
-def post(url, headers={}, json={}, data={}):
+def post(url, headers=None, json=None, data=None):
+    if headers is None:
+        headers = {}
+    if json is None:
+        json = {}
+    if data is None:
+        data = {}
     def patch_header_check(header):
         return
 

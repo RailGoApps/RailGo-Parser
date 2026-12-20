@@ -8,7 +8,7 @@ def fix_train_id(tid):
     '''修正12306首页搜索提供的车次编码大小写问题'''
     tl = list(tid)
     tl[1] = tl[1].lower()
-    return tl.join("")
+    return "".join(tl)
 
 def fix_ky_telecode(telecode):
     '''修正重复电报码的消歧义形式'''
@@ -49,6 +49,7 @@ def searlize_simple_train_codes(cs):
             ab[-3] = x[1]
             ab[-4] = x[0]
         l.add("".join(ab))
+    return l
 
 
 def haversine(coords):
