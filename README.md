@@ -24,9 +24,20 @@ RailGo 后端爬虫主代码。
 - 车站 TMIS 以 95306 返回为准，仅在 12306 出现的车站可能标记为“未知”。
 
 ### 运行
-安装依赖: `pip install -r requirements.txt`
+推荐使用 [uv](https://docs.astral.sh/uv/) 管理运行环境（Python 3.11）：
 
-启动核心: `python main.py`
+```bash
+uv venv --python 3.11
+uv pip install -r requirements.txt
+uv run --no-project python main.py
+```
+
+也可以继续使用 pip：
+
+```bash
+pip install -r requirements.txt
+python main.py
+```
 
 ### 存储
 本软件使用 MongoDB 作为中间存储，但默认导出为适用 `RailGo` 软件的 SQLite 数据格式，存储在`./export/railgo.sqlite`下。
