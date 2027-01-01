@@ -32,7 +32,7 @@ uv pip install -r requirements.txt
 uv run --no-project python main.py
 ```
 
-也可以继续使用 pip：
+也可以使用 pip：
 
 ```bash
 pip install -r requirements.txt
@@ -45,23 +45,23 @@ python main.py
 您可以参考 `railgo.parser.db.mongo_json` 结构，对接到您自己的存储方式下。
 
 ### FaQ
-- 信息不全
+- <b>Q:</b>信息不全
 
-    请保证网络畅通，否则列车列表可能出现**成片**缺失。
+    <b>A:</b>请保证网络畅通，否则列车列表可能出现**成片**缺失。
+> [!TIP]
+> 本程序设计略为潦草，几乎没有错误处理，请保证一切条件正常再报issue！
 
-    > 本程序设计略为潦草，几乎没有错误处理，请保证一切条件正常再报issue！
-
-- `ConnectionError: mPaaS Request Failed: XXX`
+- <b>Q:</b>`ConnectionError: mPaaS Request Failed: XXX`
   
-    可能12306接口改了或者是密钥动了，请发issue。
+    <b>A:</b>可能12306接口改了或者是密钥动了，请发issue。
 
     如果代码是`1000`，则问题不在这里，请看看traceback，有可能是用`mPaaS`请求的其他地方出现了问题。
 
     ***注意***: 可能存在限速/封IP（根据过往经验多发于节假日等抢票高峰期），若出现`43003`，请适当增加延时。
 
-- 大量 `车次XXXX出现空数据` 异常
+- <b>Q</b>:大量 `车次XXXX出现空数据` 异常
   
-    12306 存在一定数目的错误车次（如数据测试用的D083、兼容地方铁路的Y1等），这些车次是无法获得具体信息的。待修。
+    <b>A:</b>12306 存在一定数目的错误车次（如数据测试用的D083、兼容地方铁路的Y1等），这些车次是无法获得具体信息的。待修。
 
 ### 数据来源
 - 12306 ( 核心数据 )
@@ -83,5 +83,5 @@ python main.py
 其余提供帮助的人士：
 - @XieXiLin
 
-### 参考
+### 文档
 - https://api.railgo.dev/
