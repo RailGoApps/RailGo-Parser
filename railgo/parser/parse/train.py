@@ -94,6 +94,11 @@ def getCarBackup(inst):
     return inst
 
 
+def _is_fuxing_car(car):
+    car = car or ""
+    return any(name in car for name in ("CR400", "CR300", "CR200J", "复兴"))
+
+
 def getTrainMain(inst):
     '''列车时刻表，担当段和车型'''
     if len(inst.rundays) == 0:
@@ -226,6 +231,9 @@ def getTrainMain(inst):
                     inst.car += " 重联"
             if inst.car in CAR_STYLE_NAME_MAP:  # 普速
                 inst.car = CAR_STYLE_NAME_MAP[inst.car]
+
+            inst.isReconnection = reconnectionFlag
+            inst.isFuxing = _is_fuxing_car(inst.car)
 
             # 车站更新放到车次全部处理完成后再做。
             inst._station_loopline_merges = loopline_merges
@@ -436,7 +444,10 @@ def getStopDistanceAndDiagram(inst, _attempt=0):
         t = restore_ky_telecode(stop["stationTelecode"])
         day = (datetime.datetime.strptime(inst._beginDay, "%Y%m%d") +
                datetime.timedelta(days=stop["day"])).strftime("%Y%m%d")
-        if (day+t) not in STATION_MAP_CACHE:
+        cache_key = day + t
+        with STATION_CACHE_LOCK:
+            station_map = STATION_MAP_CACHE.get(cache_key)
+        if station_map is None:
             LOGGER.debug(
                 f"{inst.number} ({inst.code}) 缓存 {day} {t} 站查信息未命中")
             r = post(
@@ -477,7 +488,8 @@ def getStopDistanceAndDiagram(inst, _attempt=0):
                                 "to": [s[3], s[4]]
                             })
                     for i in dg:
-                        STATION_DIAGRAM_CACHE[i["number"]] = dg
+                        with STATION_CACHE_LOCK:
+                            STATION_DIAGRAM_CACHE[i["number"]] = dg
 
                 dtype = x["train_class_name"]
                 if dtype not in ["高速", "动车"]:
@@ -488,12 +500,14 @@ def getStopDistanceAndDiagram(inst, _attempt=0):
                 # 处理距离和详细车种缓存
                 res[x["station_train_code"]] = [
                     int(x["distance"]), x["train_type_name"], dtype]
-            STATION_MAP_CACHE[day+t] = res
+            with STATION_CACHE_LOCK:
+                STATION_MAP_CACHE[cache_key] = res
+            station_map = res
 
         inf = []
         for x in inst.numberFull:
-            if x in STATION_MAP_CACHE[day+t]:
-                inf = STATION_MAP_CACHE[day+t][x]
+            if x in station_map:
+                inf = station_map[x]
 
         if inf:
             stop["distance"] = inf[0]
@@ -505,7 +519,8 @@ def getStopDistanceAndDiagram(inst, _attempt=0):
 
             if inst.diagram == []:
                 for x in inst.numberFull:
-                    diagram = STATION_DIAGRAM_CACHE.get(x)
+                    with STATION_CACHE_LOCK:
+                        diagram = STATION_DIAGRAM_CACHE.get(x)
                     if diagram is not None:
                         inst.diagram = diagram
                         break

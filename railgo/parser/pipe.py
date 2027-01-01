@@ -205,6 +205,7 @@ def launchMainPipe():
     report = BatchReport()
     executor = ThreadPoolExecutor(max_workers=PIPE_MAX_WORKERS)
     try:
+        clearStationCaches()
         EXPORTER.begin_batch()
         init_stations(executor, report)
         validate_station_stage(report)
@@ -234,6 +235,7 @@ def launchMainPipe():
         raise
     finally:
         executor.shutdown(wait=True)
+        clearStationCaches()
         try:
             EXPORTER.close()
         except Exception:
