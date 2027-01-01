@@ -2,6 +2,7 @@ from railgo.parser.db.mongo_json import MongoJsonExporter
 from railgo.parser.db.mongo_sqlite import MongoSQLiteExporter
 import logging
 import logging.handlers
+import threading
 
 # 枚举车次列表
 TRAIN_KIND_KEYWORDS = [
@@ -272,6 +273,7 @@ STATION_95572_TMISM_CACHE = {}
 # 交路缓存
 STATION_MAP_CACHE = {}
 STATION_DIAGRAM_CACHE = {}
+STATION_CACHE_LOCK = threading.RLock()
 
 # 队列
 PIPE_MAX_WORKERS = 20
@@ -326,5 +328,13 @@ LOGGER.addHandler(logging.handlers.RotatingFileHandler("./railgo.log", maxBytes=
 
 def resetWorks():
     '''开启新的暂存批次；不会提前清空上一版生产数据。'''
+    clearStationCaches()
     EXPORTER.abort_batch()
     EXPORTER.begin_batch()
+
+
+def clearStationCaches():
+    with STATION_CACHE_LOCK:
+        STATION_MAP_CACHE.clear()
+        STATION_DIAGRAM_CACHE.clear()
+        STATION_95572_TMISM_CACHE.clear()

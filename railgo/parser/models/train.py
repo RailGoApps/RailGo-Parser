@@ -1,3 +1,6 @@
+import copy
+
+
 class TrainModel(object):
     '''客运列车数据结构'''
 
@@ -45,7 +48,8 @@ class TrainModel(object):
             "car": self.car,
             "timetable": self.timetable,
             "spend": self.spend,
-            "isFuxing": self.isFuxing
+            "isFuxing": self.isFuxing,
+            "isReconnection": self.isReconnection
         }
 
     @classmethod
@@ -68,12 +72,13 @@ class TrainModel(object):
             "spend": "spend",
             "rundays": "rundays",
             "route": "route",
-            "isFuxing": "isFuxing"
+            "isFuxing": "isFuxing",
+            "isReconnection": "isReconnection"
         }
         
         for json_key, attr_name in field_mapping.items():
             if json_key in json_data:
-                setattr(train, attr_name, json_data[json_key])
+                setattr(train, attr_name, copy.deepcopy(json_data[json_key]))
 
         return train
 

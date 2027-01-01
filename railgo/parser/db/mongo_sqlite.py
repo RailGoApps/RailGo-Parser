@@ -14,7 +14,8 @@ class MongoSQLiteExporter(MongoJsonExporter):
             "numberFull TEXT NOT NULL,numberKind TEXT NOT NULL,bureau TEXT,"
             "bureauName TEXT,type TEXT,diagramType TEXT,runner TEXT,car TEXT,"
             "carOwner TEXT,diagram TEXT,timetable TEXT NOT NULL,"
-            "spend INT NOT NULL,rundays TEXT NOT NULL,route TEXT,isFuxing INT);"
+            "spend INT NOT NULL,rundays TEXT NOT NULL,route TEXT,"
+            "isFuxing INT,isReconnection INT);"
         )
         cursor.execute(
             "CREATE TABLE IF NOT EXISTS stations("
@@ -39,8 +40,8 @@ class MongoSQLiteExporter(MongoJsonExporter):
                     cursor.execute(
                         "INSERT INTO trains (code, number, numberFull, numberKind, "
                         "bureau, bureauName, type, diagramType, runner, car, carOwner, "
-                        "diagram, timetable, spend, rundays, route, isFuxing) "
-                        "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                        "diagram, timetable, spend, rundays, route, isFuxing, "
+                        "isReconnection) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
                         (
                             d["code"], d["number"],
                             self._serializeJSON(d["numberFull"]), d["numberKind"],
@@ -49,7 +50,9 @@ class MongoSQLiteExporter(MongoJsonExporter):
                             d["carOwner"], self._serializeJSON(d["diagram"]),
                             self._serializeJSON(d["timetable"]), int(d["spend"]),
                             self._serializeJSON(d["rundays"]),
-                            self._serializeJSON(d["route"]), int(d["isFuxing"])
+                            self._serializeJSON(d["route"]),
+                            int(d.get("isFuxing", False)),
+                            int(d.get("isReconnection", False))
                         )
                     )
                 except Exception as e:
