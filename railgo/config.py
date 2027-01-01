@@ -1,6 +1,5 @@
 from railgo.parser.db.mongo_json import MongoJsonExporter
 from railgo.parser.db.mongo_sqlite import MongoSQLiteExporter
-from concurrent.futures import ThreadPoolExecutor
 import logging
 import logging.handlers
 
@@ -275,7 +274,12 @@ STATION_MAP_CACHE = {}
 STATION_DIAGRAM_CACHE = {}
 
 # 队列
-PIPE_POOL = ThreadPoolExecutor(20)
+PIPE_MAX_WORKERS = 20
+# 单批失败记录占比超过该值时，不发布本批数据
+MAX_STATION_FAILURE_RATIO = 0.05
+MAX_TRAIN_FAILURE_RATIO = 0.05
+MAX_STATION_SKIP_RATIO = 0.05
+MAX_TRAIN_SKIP_RATIO = 0.20
 PIPE_TRAIN_PROCESSORS = [
     "getTrainRundays",
     "getTrainMain",
@@ -283,7 +287,8 @@ PIPE_TRAIN_PROCESSORS = [
     #"getTrainMap",
     "getStopDistanceAndDiagram",
     "getTrainDistanceCRGT",
-    "getSpeed"
+    "getSpeed",
+    "updateTrainStations"
 ]
 PIPE_STATION_PROCESSORS = [
     "getDetailedFreightInfo",
@@ -298,6 +303,14 @@ PIPE_STATION_EXPORTERS = [
     "EXPORTER.exportStationInfo"
 ]
 
+# 网络请求
+HTTP_TIMEOUT = (5, 30)
+HTTP_MAX_ATTEMPTS = 3
+HTTP_BACKOFF_BASE = 1.0
+HTTP_BACKOFF_MAX = 30.0
+HTTP_RETRY_STATUS_CODES = (429, 500, 502, 503, 504)
+HTTP_VERIFY_SSL = False
+
 # 95306 GIS 通讯数据
 HYFW_GIS_KEY = b"ICT#2020ict_1234"
 HYFW_GIS_IV = b"ICTbdzx_12345678"
@@ -311,7 +324,7 @@ LOGGER.setLevel(logging.DEBUG)
 # LOGGER.setLevel(logging.INFO)
 LOGGER.addHandler(logging.handlers.RotatingFileHandler("./railgo.log", maxBytes=1024*1024*8, backupCount=1))
 
-# 重开
-
 def resetWorks():
-    EXPORTER.clear()
+    '''开启新的暂存批次；不会提前清空上一版生产数据。'''
+    EXPORTER.abort_batch()
+    EXPORTER.begin_batch()

@@ -1,42 +1,51 @@
 from abc import ABC, abstractmethod
 
+
 class ExporterBase(ABC):
     @abstractmethod
-    def clear(self):
-        raise NotImplemented
-    
-    @abstractmethod
-    def exportTrainInfo(self, train):
-        raise NotImplemented
-    
-    @abstractmethod
-    def exportStationInfo(self, station):
-        raise NotImplemented
+    def begin_batch(self):
+        raise NotImplementedError
 
     @abstractmethod
-    def updateStationInfo(self, station, change, ats=False):
-        raise NotImplemented
+    def publish_batch(self):
+        raise NotImplementedError
+
+    @abstractmethod
+    def abort_batch(self):
+        raise NotImplementedError
+
+    @abstractmethod
+    def exportTrainInfo(self, train):
+        raise NotImplementedError
+
+    @abstractmethod
+    def exportStationInfo(self, station):
+        raise NotImplementedError
+
+    @abstractmethod
+    def updateStationInfo(self, station, change, ats=False, pull=None):
+        raise NotImplementedError
 
     @abstractmethod
     def getTrain(self, number):
-        raise NotImplemented
-    
+        raise NotImplementedError
+
     @abstractmethod
     def getStation(self, name):
-        raise NotImplemented
+        raise NotImplementedError
 
     @abstractmethod
     def trainInfoList(self):
-        raise NotImplemented
-    
+        raise NotImplementedError
+
     @abstractmethod
     def stationInfoList(self):
-        raise NotImplemented
-    
+        raise NotImplementedError
+
     @abstractmethod
     def export(self):
-        raise NotImplemented
-    
+        raise NotImplementedError
+
     @abstractmethod
     def close(self):
-        raise NotImplemented
+        raise NotImplementedError

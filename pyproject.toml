@@ -23,7 +23,6 @@ dependencies = [
     "requests",
     "pycryptodome",
     "pymongo",
-    "retry",
     "pypinyin",
     "jionlp",
     "tqdm",
