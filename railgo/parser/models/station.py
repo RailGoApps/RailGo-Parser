@@ -1,3 +1,6 @@
+import copy
+
+
 class StationModel(object):
     def __init__(self):
         self.bureau = ""
@@ -62,7 +65,7 @@ class StationModel(object):
         
         for json_key, attr_name in field_mapping.items():
             if json_key in json_data:
-                setattr(station, attr_name, json_data[json_key])
+                setattr(station, attr_name, copy.deepcopy(json_data[json_key]))
         
         return station
 

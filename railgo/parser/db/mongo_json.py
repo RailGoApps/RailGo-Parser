@@ -12,6 +12,130 @@ from railgo.parser.errors import ExportError
 LOGGER = logging.getLogger("Parser")
 
 
+def _as_list(value):
+    if value is None:
+        return []
+    if isinstance(value, str):
+        return [value]
+    return list(value)
+
+
+def _unique_values(*lists):
+    result = []
+    for values in lists:
+        for value in _as_list(values):
+            if value not in result:
+                result.append(value)
+    return result
+
+
+def _is_blank(value, unknown=False):
+    if value is None:
+        return True
+    if isinstance(value, str):
+        text = value.strip()
+        if not text:
+            return True
+        if unknown and text == "未知":
+            return True
+    return False
+
+
+def _station_priority(doc):
+    telecode = str(doc.get("telecode", ""))
+    types = doc.get("type") or []
+    filled = sum(
+        1 for key, value in doc.items()
+        if key != "_id" and value not in (None, "", [], {})
+    )
+    return (
+        0 if not telecode.endswith("I") else 1,
+        0 if "客" in types else 1,
+        -filled,
+        telecode,
+    )
+
+
+def _stations_linked(a, b):
+    if a.get("_id") == b.get("_id"):
+        return False
+    tele_a = str(a.get("telecode", ""))
+    tele_b = str(b.get("telecode", ""))
+    if tele_b and tele_b in {
+        str(value) for value in _as_list(a.get("telecodeAlias"))
+    }:
+        return True
+    if tele_a and tele_a in {
+        str(value) for value in _as_list(b.get("telecodeAlias"))
+    }:
+        return True
+    tm_a = a.get("tmism")
+    tm_b = b.get("tmism")
+    if not _is_blank(tm_a, unknown=True) and not _is_blank(tm_b, unknown=True):
+        if str(tm_a) == str(tm_b):
+            return True
+    if not _is_blank(tm_b, unknown=True) and str(tm_b) in {
+        str(value) for value in _as_list(a.get("tmismAlias"))
+    }:
+        return True
+    if not _is_blank(tm_a, unknown=True) and str(tm_a) in {
+        str(value) for value in _as_list(b.get("tmismAlias"))
+    }:
+        return True
+    return False
+
+
+def _merge_station_docs(main, others):
+    update = {}
+    for field in ("telecodeAlias", "tmismAlias", "type", "trainList",
+                  "lines", "sameCityStationList"):
+        update[field] = _unique_values(
+            main.get(field), *[doc.get(field) for doc in others]
+        )
+
+    telecode = main.get("telecode")
+    aliases = [value for value in update["telecodeAlias"]
+               if value != telecode]
+    for doc in others:
+        other_telecode = doc.get("telecode")
+        if (other_telecode and other_telecode != telecode
+                and other_telecode not in aliases):
+            aliases.append(other_telecode)
+    update["telecodeAlias"] = aliases
+
+    tmism_aliases = list(update["tmismAlias"])
+    for doc in others:
+        tmism = doc.get("tmism")
+        if (not _is_blank(tmism, unknown=True)
+                and tmism not in tmism_aliases):
+            tmism_aliases.append(tmism)
+
+    for field in ("tmism", "pinyin", "pinyinTriple", "level",
+                  "bureau", "belong", "province", "city"):
+        unknown = field in ("tmism", "level")
+        if not _is_blank(main.get(field), unknown=unknown):
+            continue
+        for doc in others:
+            value = doc.get(field)
+            if _is_blank(value, unknown=unknown):
+                continue
+            update[field] = value
+            if field == "tmism":
+                tmism_aliases = [
+                    item for item in tmism_aliases
+                    if str(item) != str(value)
+                ]
+            break
+
+    tmism = main.get("tmism")
+    if not _is_blank(tmism, unknown=True):
+        tmism_aliases = [
+            item for item in tmism_aliases if str(item) != str(tmism)
+        ]
+    update["tmismAlias"] = tmism_aliases
+    return update
+
+
 class MongoJsonExporter(ExporterBase):
     '''使用 MongoDB 暂存数据并导出为 JSON 文件'''
 
@@ -84,7 +208,7 @@ class MongoJsonExporter(ExporterBase):
             return
         d.pop("_id", None)
         self.train_collection.update_one(
-            {'number': d["number"]},
+            {'code': d["code"]},
             {'$set': d},
             upsert=True
         )
@@ -292,52 +416,60 @@ class MongoJsonExporter(ExporterBase):
         ]
         for group in self.station_collection.aggregate(pipeline, allowDiskUse=True):
             docs = group["docs"]
+            parent = list(range(len(docs)))
 
-            main = None
-            for d in docs:
-                tele = d.get("telecode", "")
-                typ = d.get("type", [])
-                if "客" in typ or not tele.endswith("I"):
-                    main = d
-                    break
-            if main is None:
-                main = docs[0]
-                others = docs[1:]
-            else:
-                others = [d for d in docs if d["_id"] != main["_id"]]
+            def find(index):
+                while parent[index] != index:
+                    parent[index] = parent[parent[index]]
+                    index = parent[index]
+                return index
 
-            tele_aliases = set(main.get("telecodeAlias", []))
-            tmism_aliases = set(main.get("tmismAlias", []))
-            merged_type = main.get("type", [])[:]
-            merged_trainList = main.get("trainList", [])
+            def union(left, right):
+                root_left = find(left)
+                root_right = find(right)
+                if root_left != root_right:
+                    parent[root_right] = root_left
 
-            for d in others:
-                if d.get("telecode"):
-                    tele_aliases.add(d["telecode"])
-                tm = d.get("tmism")
-                if tm and tm != "未知":
-                    tmism_aliases.add(tm)
-                for t in d.get("type", []):
-                    if t not in merged_type:
-                        merged_type.append(t)
-                merged_trainList += d.get("trainList", [])
+            for i in range(len(docs)):
+                for j in range(i + 1, len(docs)):
+                    if _stations_linked(docs[i], docs[j]):
+                        union(i, j)
 
-            update = {}
-            new_tele = list(tele_aliases)
-            if set(new_tele) != set(main.get("telecodeAlias", [])):
-                update["telecodeAlias"] = new_tele
-            new_tmism = list(tmism_aliases)
-            if set(new_tmism) != set(main.get("tmismAlias", [])):
-                update["tmismAlias"] = new_tmism
-            if set(merged_type) != set(main.get("type", [])):
-                update["type"] = merged_type
-            update["trainList"] = merged_trainList
+            non_i = [
+                i for i, doc in enumerate(docs)
+                if not str(doc.get("telecode", "")).endswith("I")
+            ]
+            if len(non_i) == 1:
+                for i, doc in enumerate(docs):
+                    if str(doc.get("telecode", "")).endswith("I"):
+                        union(non_i[0], i)
 
-            if update:
-                self.station_collection.update_one({"_id": main["_id"]}, {"$set": update})
+            components = {}
+            for index in range(len(docs)):
+                components.setdefault(find(index), []).append(index)
 
-            if others:
-                self.station_collection.delete_many({"_id": {"$in": [d["_id"] for d in others]}})
+            if len(components) > 1:
+                LOGGER.warning(
+                    "同名车站缺少明确关联，保留不合并: %s (%s)",
+                    group.get("_id"),
+                    ", ".join(str(doc.get("telecode", "")) for doc in docs),
+                )
+
+            for indexes in components.values():
+                if len(indexes) < 2:
+                    continue
+                main_index = min(
+                    indexes, key=lambda i: _station_priority(docs[i])
+                )
+                main = docs[main_index]
+                others = [docs[i] for i in indexes if i != main_index]
+                update = _merge_station_docs(main, others)
+                self.station_collection.update_one(
+                    {"_id": main["_id"]}, {"$set": update}
+                )
+                self.station_collection.delete_many(
+                    {"_id": {"$in": [doc["_id"] for doc in others]}}
+                )
 
     def close(self):
         if self._batch_active:
