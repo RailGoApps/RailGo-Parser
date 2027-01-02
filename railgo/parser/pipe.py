@@ -10,115 +10,45 @@ from railgo.config import *
 from railgo.parser.parse import *
 from railgo.parser.parse.train import *
 from railgo.parser.parse.station import *
-from railgo.parser.errors import BatchAbortedError, SkipRecord
+from railgo.parser.errors import SkipRecord
+from railgo.parser.reporting import (
+    BatchReport,
+    validate_batch,
+    validate_station_stage,
+)
 
-
-class BatchReport:
-    '''记录单批任务结果'''
-
-    def __init__(self):
-        self.station_total = 0
-        self.station_ok = 0
-        self.station_skipped = 0
-        self.station_failed = 0
-        self.train_total = 0
-        self.train_ok = 0
-        self.train_skipped = 0
-        self.train_failed = 0
-        self.enumeration_errors = []
-        self.failures = []
-
-    def _label(self, kind, inst):
-        if kind == "station":
-            return "{} ({})".format(
-                getattr(inst, "name", "?"), getattr(inst, "telecode", "?"))
-        return "{} ({})".format(
-            getattr(inst, "number", "?"), getattr(inst, "code", "?"))
-
-    def record(self, kind, inst, error=None):
-        prefix = "station" if kind == "station" else "train"
-        setattr(self, prefix + "_total", getattr(self, prefix + "_total") + 1)
-        if error is None:
-            setattr(self, prefix + "_ok", getattr(self, prefix + "_ok") + 1)
-        elif isinstance(error, SkipRecord):
-            setattr(self, prefix + "_skipped",
-                    getattr(self, prefix + "_skipped") + 1)
-        else:
-            setattr(self, prefix + "_failed",
-                    getattr(self, prefix + "_failed") + 1)
-            self.failures.append((kind, self._label(kind, inst), str(error)))
-
-
-def _failure_ratio(failed, total):
-    return float(failed) / total if total else 1.0
-
-
-def validate_station_stage(report):
-    reasons = []
-    if report.enumeration_errors:
-        reasons.extend(report.enumeration_errors)
-    if report.station_ok == 0:
-        reasons.append("没有成功处理的车站")
-    if _failure_ratio(report.station_failed, report.station_total) > MAX_STATION_FAILURE_RATIO:
-        reasons.append(
-            "车站失败率 {:.2%} 超过阈值 {:.2%}".format(
-                _failure_ratio(report.station_failed, report.station_total),
-                MAX_STATION_FAILURE_RATIO,
-            )
-        )
-    if reasons:
-        raise BatchAbortedError("；".join(reasons))
-
-
-def validate_batch(report):
-    reasons = []
-    if report.enumeration_errors:
-        reasons.extend(report.enumeration_errors)
-    if report.station_ok == 0:
-        reasons.append("没有成功处理的车站")
-    if report.train_ok == 0:
-        reasons.append("没有成功处理的车次")
-    if _failure_ratio(report.station_failed, report.station_total) > MAX_STATION_FAILURE_RATIO:
-        reasons.append(
-            "车站失败率 {:.2%} 超过阈值 {:.2%}".format(
-                _failure_ratio(report.station_failed, report.station_total),
-                MAX_STATION_FAILURE_RATIO,
-            )
-        )
-    if _failure_ratio(report.train_failed, report.train_total) > MAX_TRAIN_FAILURE_RATIO:
-        reasons.append(
-            "车次失败率 {:.2%} 超过阈值 {:.2%}".format(
-                _failure_ratio(report.train_failed, report.train_total),
-                MAX_TRAIN_FAILURE_RATIO,
-            )
-        )
-    if _failure_ratio(report.station_skipped, report.station_total) > MAX_STATION_SKIP_RATIO:
-        reasons.append(
-            "车站跳过率 {:.2%} 超过阈值 {:.2%}".format(
-                _failure_ratio(report.station_skipped, report.station_total),
-                MAX_STATION_SKIP_RATIO,
-            )
-        )
-    if _failure_ratio(report.train_skipped, report.train_total) > MAX_TRAIN_SKIP_RATIO:
-        reasons.append(
-            "车次跳过率 {:.2%} 超过阈值 {:.2%}".format(
-                _failure_ratio(report.train_skipped, report.train_total),
-                MAX_TRAIN_SKIP_RATIO,
-            )
-        )
-    if reasons:
-        raise BatchAbortedError("；".join(reasons))
+PIPE_TRAIN_PROCESSORS = [
+    getTrainRundays,
+    getTrainMain,
+    getTrainMainDowngrade,
+    # getTrainMap 暂不接入
+    getStopDistanceAndDiagram,
+    getTrainDistanceCRGT,
+    getSpeed,
+    updateTrainStations,
+]
+PIPE_STATION_PROCESSORS = [
+    getSameCityStations,
+    getKyBureauBackup,
+]
+PIPE_TRAIN_EXPORTERS = [
+    EXPORTER.exportTrainInfo,
+]
+PIPE_STATION_EXPORTERS = [
+    EXPORTER.exportStationInfo,
+]
 
 
 def train(inst, pbar):
     LOGGER.info(f"{inst.number} ({inst.code}) 车次接收")
     try:
-        for x in PIPE_TRAIN_PROCESSORS:
-            LOGGER.debug(f"{inst.number} ({inst.code})执行抓取 {x}")
-            inst = eval(x)(inst)
+        for processor in PIPE_TRAIN_PROCESSORS:
+            LOGGER.debug(
+                f"{inst.number} ({inst.code})执行抓取 {processor.__name__}")
+            inst = processor(inst)
             time.sleep(0.05)
-        for x in PIPE_TRAIN_EXPORTERS:
-            eval(x)(inst)
+        for exporter in PIPE_TRAIN_EXPORTERS:
+            exporter(inst)
     finally:
         if pbar is not None:
             pbar.update(1)
@@ -129,12 +59,13 @@ def train(inst, pbar):
 def station(inst, pbar):
     LOGGER.info(f"{inst.name} ({inst.telecode}) 车站接收")
     try:
-        for x in PIPE_STATION_PROCESSORS:
-            LOGGER.debug(f"{inst.name} ({inst.telecode}) 执行抓取 {x}")
-            inst = eval(x)(inst)
+        for processor in PIPE_STATION_PROCESSORS:
+            LOGGER.debug(
+                f"{inst.name} ({inst.telecode}) 执行抓取 {processor.__name__}")
+            inst = processor(inst)
             time.sleep(0.05)
-        for x in PIPE_STATION_EXPORTERS:
-            eval(x)(inst)
+        for exporter in PIPE_STATION_EXPORTERS:
+            exporter(inst)
     finally:
         if pbar is not None:
             pbar.update(1)
@@ -160,10 +91,10 @@ def _wait_for_tasks(pending, report, kind):
 
 
 def init_stations(executor, report):
-    stations = list(stationTogether(report.enumeration_errors))
-    if report.enumeration_errors:
-        LOGGER.error("车站枚举出现 %d 个错误，本批不发布",
-                     len(report.enumeration_errors))
+    stations = list(stationTogether(report.station_enumeration))
+    if report.station_enumeration.fatal_issues:
+        LOGGER.error("车站枚举出现 %d 个致命错误，本批不发布",
+                     len(report.station_enumeration.fatal_issues))
         return
     if not stations:
         LOGGER.error("没有获取到任何车站")
@@ -188,12 +119,14 @@ def init_train(executor, report):
     try:
         with tqdl.wrap_logging_for_tqdm(pbar, logger=LOGGER):
             try:
-                for x in getTrainList(report.enumeration_errors):
+                for x in getTrainList(report.train_enumeration):
                     pbar.total += 1
                     pending[executor.submit(train, x, pbar)] = x
             except Exception as exc:
                 LOGGER.exception("车次枚举异常")
-                report.enumeration_errors.append("车次枚举: {}".format(exc))
+                report.train_enumeration.add_request_failure(
+                    "车次枚举: {}".format(exc)
+                )
             finally:
                 _wait_for_tasks(pending, report, "train")
     finally:
@@ -211,10 +144,20 @@ def launchMainPipe():
         validate_station_stage(report)
         init_train(executor, report)
         validate_batch(report)
-        counts = EXPORTER.publish_batch()
+        counts = EXPORTER.publish_batch(report.carry_forward_keys())
+        for kind, log in (
+            ("车站枚举", report.station_enumeration),
+            ("车次枚举", report.train_enumeration),
+        ):
+            if log.soft_issues:
+                LOGGER.warning(
+                    "%s有 %d 条记录失败（已计入阈值）: %s",
+                    kind, len(log.soft_issues),
+                    [issue.message for issue in log.soft_issues[:10]]
+                )
         if report.failures:
             LOGGER.warning(
-                "本批有 %d 条失败记录未写入: %s",
+                "本批有 %d 条失败记录（存在旧快照时已尝试回填）: %s",
                 len(report.failures), report.failures[:10]
             )
         LOGGER.info(

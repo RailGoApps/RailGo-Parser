@@ -6,14 +6,13 @@ authors = [
     {name = "TKP30", email = "572747232@qq.com"},
 ]
 readme = "README.md"  
-requires-python = ">=3.7"
-license = {text = "AGPL-3.0"}
+requires-python = ">=3.9"
+license = "AGPL-3.0-only"
+license-files = ["LICENSE"]
 classifiers = [
     "Development Status :: 3 - Alpha",
     "Intended Audience :: Developers",
     "Programming Language :: Python :: 3",
-    "Programming Language :: Python :: 3.7",
-    "Programming Language :: Python :: 3.8",
     "Programming Language :: Python :: 3.9",
     "Programming Language :: Python :: 3.10",
     "Programming Language :: Python :: 3.11",
@@ -21,7 +20,6 @@ classifiers = [
 
 dependencies = [
     "requests",
-    "pycryptodome",
     "pymongo",
     "pypinyin",
     "jionlp",
@@ -33,6 +31,9 @@ dependencies = [
 Homepage = "https://github.com/AZ-Studio-2023/RailGo-Parser"
 Repository = "https://github.com/AZ-Studio-2023/RailGo-Parser"
 
+[tool.setuptools.packages.find]
+include = ["railgo*"]
+
 [build-system]
-requires = ["setuptools>=42"]
+requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"

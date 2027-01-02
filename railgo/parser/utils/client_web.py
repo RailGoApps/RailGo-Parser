@@ -4,10 +4,8 @@ import datetime
 import random
 import threading
 import time
-import warnings
 
 import requests
-from urllib3.exceptions import InsecureRequestWarning
 
 from railgo.config import (
     LOGGER,
@@ -16,10 +14,7 @@ from railgo.config import (
     HTTP_BACKOFF_BASE,
     HTTP_BACKOFF_MAX,
     HTTP_RETRY_STATUS_CODES,
-    HTTP_VERIFY_SSL,
 )
-
-warnings.filterwarnings("ignore", category=InsecureRequestWarning)
 
 _thread_local = threading.local()
 
@@ -28,7 +23,7 @@ def _get_session():
     session = getattr(_thread_local, "session", None)
     if session is None:
         session = requests.Session()
-        session.verify = HTTP_VERIFY_SSL
+        session.verify = True
         _thread_local.session = session
     return session
 
@@ -87,10 +82,8 @@ def _request(method, url, headers=None, data=None, json=None,
                 return response
             if response.status_code not in HTTP_RETRY_STATUS_CODES:
                 response.raise_for_status()
-                raise requests.HTTPError(
-                    "HTTP {} for {}".format(response.status_code, url),
-                    response=response,
-                )
+                # raise_for_status 不处理 3xx/其他非错误码，直接作为最终响应返回
+                return response
             last_error = requests.ConnectionError(
                 "HTTP {} for {}".format(response.status_code, url)
             )
@@ -99,13 +92,15 @@ def _request(method, url, headers=None, data=None, json=None,
             break
         delay = _retry_delay(attempt, response)
         LOGGER.warning(
-            "请求失败，%.2fs 后重试 (%s %s, %d/%d): %s",
+            "Request failed; retrying in %.2fs (%s %s, %d/%d): %s",
             delay, method, url, attempt + 1, attempts, last_error
         )
         time.sleep(delay)
 
     raise ConnectionError(
-        "请求 {} 失败，共尝试 {} 次: {}".format(url, attempts, last_error)
+        "Request {} {} failed after {} attempt(s): {}".format(
+            method, url, attempts, last_error
+        )
     ) from last_error
 
 

@@ -20,16 +20,14 @@ jobs:
       - uses: astral-sh/setup-uv@v5
         with:
           enable-cache: true
-          cache-dependency-glob: requirements.txt
+          cache-dependency-glob: uv.lock
       - name: Install Python
         run: uv python install ${{ matrix.python-version }}
-      - name: Create virtual environment
-        run: uv venv --python ${{ matrix.python-version }}
-      - name: Install dependencies
-        run: uv pip install -r requirements.txt
+      - name: Sync locked dependencies
+        run: uv sync --locked --python ${{ matrix.python-version }}
       - name: Check dependencies
         run: uv pip check
       - name: Compile
-        run: uv run --no-project python -m compileall -q railgo main.py
-      - name: Import models
-        run: uv run --no-project python -c "from railgo.parser.models.train import TrainModel; from railgo.parser.models.station import StationModel"
+        run: uv run --locked python -m compileall -q railgo main.py tests
+      - name: Test
+        run: uv run --locked python -m unittest discover -s tests -t . -v

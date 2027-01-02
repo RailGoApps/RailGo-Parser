@@ -29,6 +29,18 @@ def _unique_values(*lists):
     return result
 
 
+def _station_identities(doc):
+    '''返回车站主键与别名组成的标识集合。'''
+    identities = set()
+    telecode = doc.get("telecode")
+    if telecode:
+        identities.add(str(telecode))
+    for alias in _as_list(doc.get("telecodeAlias")):
+        if alias:
+            identities.add(str(alias))
+    return identities
+
+
 def _is_blank(value, unknown=False):
     if value is None:
         return True
@@ -370,13 +382,86 @@ class MongoJsonExporter(ExporterBase):
             if staging_name not in set(self.db.list_collection_names()):
                 raise ExportError("暂存集合不存在: {}".format(staging_name))
 
-    def publish_batch(self):
-        '''发布当前批次。'''
+    def _carry_forward(self, carry_forward):
+        '''把上一版中失败键对应的记录复制到当前暂存集合。'''
+        result = {"trains": 0, "stations": 0}
+        if not carry_forward:
+            return result
+
+        source_date = time.strftime("%Y-%m-%d")
+        train_keys = sorted({
+            str(key) for key in (carry_forward.get("trains") or []) if key
+        })
+        if train_keys:
+            source = self.db["trains"]
+            existing_train_codes = {
+                doc.get("code") for doc in self.train_collection.find(
+                    {"code": {"$in": train_keys}}, {"code": 1}
+                ) if doc.get("code")
+            }
+            new_train_docs = []
+            for doc in source.find({"code": {"$in": train_keys}}):
+                code = doc.get("code")
+                if not code or code in existing_train_codes:
+                    continue
+                doc = dict(doc)
+                doc.pop("_id", None)
+                doc["carriedForward"] = True
+                doc["sourceDate"] = source_date
+                new_train_docs.append(doc)
+                existing_train_codes.add(code)
+            if new_train_docs:
+                self.train_collection.insert_many(new_train_docs)
+                result["trains"] = len(new_train_docs)
+
+        station_keys = sorted({
+            str(key) for key in (carry_forward.get("stations") or []) if key
+        })
+        if station_keys:
+            source = self.db["stations"]
+            query = {
+                "$or": [
+                    {"telecode": {"$in": station_keys}},
+                    {"telecodeAlias": {"$in": station_keys}},
+                ]
+            }
+            station_docs = list(source.find(query))
+            existing_station_identities = set()
+            if station_docs:
+                for doc in self.station_collection.find(
+                        {}, {"telecode": 1, "telecodeAlias": 1}):
+                    existing_station_identities.update(_station_identities(doc))
+            new_station_docs = []
+            for doc in station_docs:
+                identities = _station_identities(doc)
+                if not identities or identities & existing_station_identities:
+                    continue
+                doc = dict(doc)
+                doc.pop("_id", None)
+                doc["carriedForward"] = True
+                doc["sourceDate"] = source_date
+                new_station_docs.append(doc)
+                existing_station_identities.update(identities)
+            if new_station_docs:
+                self.station_collection.insert_many(new_station_docs)
+                result["stations"] = len(new_station_docs)
+
+        if result["trains"] or result["stations"]:
+            LOGGER.warning(
+                "已从上版快照回填 %d 个车次、%d 个车站（sourceDate=%s）；"
+                "这些记录是回填数据，可能已过期",
+                result["trains"], result["stations"], source_date,
+            )
+        return result
+
+    def publish_batch(self, carry_forward=None):
+        '''发布当前批次；失败记录可用上一版快照回填。'''
         if not self._batch_active:
             raise ExportError("没有进行中的批次可发布")
 
-        self._stationFinal()
         self._validate_staging_collections()
+        carried = self._carry_forward(carry_forward)
+        self._stationFinal()
         temp_path = self._make_temp_path()
         self._temp_export = temp_path
         backups = {}
@@ -384,6 +469,7 @@ class MongoJsonExporter(ExporterBase):
         try:
             counts = self._build_export_artifact(temp_path)
             self._validate_export_artifact(temp_path, counts)
+            counts["carried_forward"] = carried
             backups, promoted = self._promote_staging()
             os.replace(temp_path, self.export_location)
             self._temp_export = None

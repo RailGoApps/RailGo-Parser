@@ -268,11 +268,11 @@ STATION_CWD_SPECIAL_MAP = {
     "深圳平南公司":"平南铁路公司",
     "哈尔滨物流站":"哈尔滨车务段"
 }
-STATION_95572_TMISM_CACHE = {}
 
 # 交路缓存
 STATION_MAP_CACHE = {}
 STATION_DIAGRAM_CACHE = {}
+KY_BUREAU_CACHE = {"attempted": False, "loaded": False, "byTelecode": {}}
 STATION_CACHE_LOCK = threading.RLock()
 
 # 队列
@@ -282,28 +282,9 @@ MAX_STATION_FAILURE_RATIO = 0.05
 MAX_TRAIN_FAILURE_RATIO = 0.05
 MAX_STATION_SKIP_RATIO = 0.05
 MAX_TRAIN_SKIP_RATIO = 0.20
-PIPE_TRAIN_PROCESSORS = [
-    "getTrainRundays",
-    "getTrainMain",
-    "getTrainMainDowngrade",
-    #"getTrainMap",
-    "getStopDistanceAndDiagram",
-    "getTrainDistanceCRGT",
-    "getSpeed",
-    "updateTrainStations"
-]
-PIPE_STATION_PROCESSORS = [
-    "getDetailedFreightInfo",
-    "getLevel",
-    "getSameCityStations",
-    "getKyBureauBackup"
-]
-PIPE_TRAIN_EXPORTERS = [
-    "EXPORTER.exportTrainInfo"
-]
-PIPE_STATION_EXPORTERS = [
-    "EXPORTER.exportStationInfo"
-]
+# 单条枚举记录异常占比上限；接口级失败始终直接中止本批
+MAX_ENUMERATION_RECORD_FAILURE_RATIO = 0.05
+# 处理链与导出器注册表见 railgo.parser.pipe（使用函数引用，避免 eval）
 
 # 网络请求
 HTTP_TIMEOUT = (5, 30)
@@ -311,11 +292,6 @@ HTTP_MAX_ATTEMPTS = 3
 HTTP_BACKOFF_BASE = 1.0
 HTTP_BACKOFF_MAX = 30.0
 HTTP_RETRY_STATUS_CODES = (429, 500, 502, 503, 504)
-HTTP_VERIFY_SSL = False
-
-# 95306 GIS 通讯数据
-HYFW_GIS_KEY = b"ICT#2020ict_1234"
-HYFW_GIS_IV = b"ICTbdzx_12345678"
 
 # 日志
 logging.basicConfig(
@@ -337,4 +313,6 @@ def clearStationCaches():
     with STATION_CACHE_LOCK:
         STATION_MAP_CACHE.clear()
         STATION_DIAGRAM_CACHE.clear()
-        STATION_95572_TMISM_CACHE.clear()
+        KY_BUREAU_CACHE["attempted"] = False
+        KY_BUREAU_CACHE["loaded"] = False
+        KY_BUREAU_CACHE["byTelecode"].clear()
