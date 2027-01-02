@@ -11,8 +11,11 @@ import re
 import time
 
 
-def getTrainList(failures=None):
-    '''获取全部车次列表 生成器'''
+def getTrainList(enumeration=None):
+    '''获取全部车次列表 生成器。
+
+    接口级失败记入 enumeration 的致命错误；单条记录解析失败只按阈值计入。
+    '''
     _cachedTrainIDs = set()
     now = datetime.datetime.now()
     for x in range(7):
@@ -27,6 +30,18 @@ def getTrainList(failures=None):
                 cars = jr["data"]
                 if not isinstance(cars, list):
                     raise ValueError("车次列表 data 不是数组")
+            except Exception as e:
+                LOGGER.exception(
+                    "车次列表获取失败: date=%s ticket_no=%s", depart_date, key
+                )
+                if enumeration is not None:
+                    enumeration.add_request_failure(
+                        "车次列表 date={} ticket_no={}: {}".format(
+                            depart_date, key, e)
+                    )
+            else:
+                if enumeration is not None:
+                    enumeration.add_request_success()
                 for car in cars:
                     try:
                         code = car["train_code"]
@@ -38,20 +53,20 @@ def getTrainList(failures=None):
                         inst.code = code
                         inst._dataBeginDay = depart_date
                         _cachedTrainIDs.add(code)
+                        if enumeration is not None:
+                            enumeration.add_record_success()
                         yield inst
                     except Exception as e:
                         LOGGER.exception("解析车次记录失败: %r", car)
-                        if failures is not None:
-                            failures.append("车次记录 {}: {}".format(depart_date, e))
-            except Exception as e:
-                LOGGER.exception(
-                    "车次列表获取失败: date=%s ticket_no=%s", depart_date, key
-                )
-                if failures is not None:
-                    failures.append(
-                        "车次列表 date={} ticket_no={}: {}".format(
-                            depart_date, key, e)
-                    )
+                        if enumeration is not None:
+                            key_value = (
+                                car.get("train_code") if isinstance(car, dict) else None
+                            )
+                            enumeration.add_record_failure(
+                                "车次记录 {}: {}".format(depart_date, e),
+                                key=key_value,
+                                kind="train",
+                            )
             time.sleep(0.5)
         time.sleep(1)
 

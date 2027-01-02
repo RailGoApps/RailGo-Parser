@@ -1,5 +1,4 @@
 requests
-pycryptodome
 pymongo
 pypinyin
 jionlp

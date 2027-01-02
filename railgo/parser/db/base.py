@@ -7,7 +7,7 @@ class ExporterBase(ABC):
         raise NotImplementedError
 
     @abstractmethod
-    def publish_batch(self):
+    def publish_batch(self, carry_forward=None):
         raise NotImplementedError
 
     @abstractmethod

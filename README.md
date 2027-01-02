@@ -49,13 +49,11 @@ python main.py
 
     <b>A:</b>请保证网络畅通，否则列车列表可能出现**成片**缺失。
 > [!TIP]
-> 本程序设计略为潦草，几乎没有错误处理，请保证一切条件正常再报issue！
+> 请保证一切条件正常再报issue！
 
-- <b>Q:</b>`ConnectionError: mPaaS Request Failed: XXX`
+- <b>Q:</b>`ConnectionError: Request GET <url> failed after 3 attempt(s): ...`
   
-    <b>A:</b>可能12306接口改了或者是密钥动了，请发issue。
-
-    如果代码是`1000`，则问题不在这里，请看看traceback，有可能是用`mPaaS`请求的其他地方出现了问题。
+    <b>A:</b>可能12306接口改了，请发issue。
 
     ***注意***: 可能存在限速/封IP（根据过往经验多发于节假日等抢票高峰期），若出现`43003`，请适当增加延时。
 

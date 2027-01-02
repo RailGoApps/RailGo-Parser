@@ -5,28 +5,36 @@ from railgo.parser.utils.datafixer import *
 from railgo.config import *
 
 import jionlp
-import time
-from Crypto.Cipher import AES
-from Crypto.Util.Padding import pad
-import base64
+import threading
 import re
 
 
-def getKYFWList(failures=None):
-    '''12306车站汇总'''
+def getKYFWList(enumeration=None):
+    '''12306车站汇总。源站请求失败是致命的，单条记录失败按阈值容忍。'''
     try:
         req = get("https://kyfw.12306.cn/otn/resources/js/framework/station_name.js")
         stl = req.text.split("=")[-1].strip("'")
         records = stl[1:].split("@") if stl else []
     except Exception as e:
         LOGGER.exception("12306 车站列表获取失败")
-        if failures is not None:
-            failures.append("12306 车站列表: {}".format(e))
+        if enumeration is not None:
+            enumeration.add_request_failure("12306 车站列表: {}".format(e))
         return
 
+    if not records:
+        message = "12306 车站列表为空"
+        LOGGER.error(message)
+        if enumeration is not None:
+            enumeration.add_request_failure(message)
+        return
+    if enumeration is not None:
+        enumeration.add_request_success()
     for x in records:
+        raw_telecode = None
         try:
             r = x.split("|")
+            if len(r) > 2 and r[2]:
+                raw_telecode = fix_ky_telecode(r[2])
             if len(r) < 9:
                 raise ValueError("12306 车站记录字段不足: {!r}".format(x[:80]))
             i = StationModel()
@@ -48,17 +56,21 @@ def getKYFWList(failures=None):
                 i.province = r[9]
                 i.city = r[7].replace(i.province, "")
 
-            if i.telecode in STATION_95572_TMISM_CACHE:
-                i.tmism = STATION_95572_TMISM_CACHE[i.telecode]
+            if enumeration is not None:
+                enumeration.add_record_success()
             yield i
         except Exception as e:
             LOGGER.exception("解析 12306 车站记录失败")
-            if failures is not None:
-                failures.append("12306 车站记录: {}".format(e))
+            if enumeration is not None:
+                enumeration.add_record_failure(
+                    "12306 车站记录: {}".format(e),
+                    key=raw_telecode,
+                    kind="station",
+                )
 
 
-def getHYFWList(failures=None):
-    '''95306车站列表'''
+def getHYFWList(enumeration=None):
+    '''95306车站列表。源站请求失败是致命的，单条记录失败按阈值容忍。'''
     try:
         req = post("https://ec.95306.cn/api/zd/vizm/queryZmBrief",
                    json={"q": "", "limit": 99999}, headers={"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/142.0.0.0 Safari/537.36 Edg/142.0.0.0"})
@@ -67,12 +79,23 @@ def getHYFWList(failures=None):
             raise ValueError("95306 车站列表格式异常")
     except Exception as e:
         LOGGER.exception("95306 车站列表获取失败")
-        if failures is not None:
-            failures.append("95306 车站列表: {}".format(e))
+        if enumeration is not None:
+            enumeration.add_request_failure("95306 车站列表: {}".format(e))
         return
 
+    if not data:
+        message = "95306 车站列表为空"
+        LOGGER.error(message)
+        if enumeration is not None:
+            enumeration.add_request_failure(message)
+        return
+    if enumeration is not None:
+        enumeration.add_request_success()
     for x in data:
+        raw_telecode = None
         try:
+            if isinstance(x, dict) and x.get("dbm"):
+                raw_telecode = fix_ky_telecode(x["dbm"])
             i = StationModel()
             i.type = ["货"]
             i.name = re.sub(r"\(*境\)*", "", x["hzzm"])
@@ -83,64 +106,18 @@ def getHYFWList(failures=None):
             belong = x.get("hyzdmc")
             if isinstance(belong, str):
                 i.belong = normalizeStationBelong(belong)
+            if enumeration is not None:
+                enumeration.add_record_success()
             yield i
         except Exception as e:
             LOGGER.exception("解析 95306 车站记录失败")
-            if failures is not None:
-                failures.append("95306 车站记录: {}".format(e))
+            if enumeration is not None:
+                enumeration.add_record_failure(
+                    "95306 车站记录: {}".format(e),
+                    key=raw_telecode,
+                    kind="station",
+                )
 
-
-def getDetailedFreightInfo(inst):
-    if "货" not in inst.type:
-        return inst
-
-    req = post("https://ec.95306.cn/api/zx/czmpxx/queryByTimism",
-               json={"fztmism": str(inst.tmism)}, headers={"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/142.0.0.0 Safari/537.36 Edg/142.0.0.0", "Cookies": "SESSION=NjE4M2M0ZWEtMTkzZi00MzY2LWEwNWMtZGM4ZWRiZTQ1NzQ4; __jsluid_s=4eb7daa0ece1d593195f37a77cd3f8d2"})
-    try:
-        d = req.json()["data"]
-
-        loc = jionlp.parse_location(d["jbxxList"][3]["vlaue"])
-        inst.province = loc["province"]
-        inst.city = loc["city"]
-        if inst.city == None:
-            inst.city = loc["county"]  # 省直辖县
-
-        if d["jbxxList"][6]["vlaue"] != "是":
-            inst.type.remove("货")
-            inst.type.append("通")
-        if d["jbxxList"][7]["vlaue"] == "是":
-            inst.type.append("快")
-        if d["jbxxList"][8]["vlaue"] == "是":
-            inst.type.append("行")
-        return inst
-    except Exception as e:
-        LOGGER.exception(e)
-        return inst
-
-def getLevel(inst):
-    if "货" not in inst.type and "通" not in inst.type:
-        return inst
-    try:
-        buffer = base64.b64encode(AES.new(HYFW_GIS_KEY, AES.MODE_CBC, HYFW_GIS_IV).encrypt(
-            pad(f'"{str(inst.tmism)}"'.encode("utf-8"), 16))).decode("utf-8")
-        req = post("https://ec.95306.cn/gisServerIPMapServer/OneMapServer/rest/services/HY_CZ_ZTT_JM/Transfer/1/query",
-                   headers={
-                       "Referer": "https://ec.95306.cn/gis/inputSearchStationHyzy.html",
-                       "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/142.0.0.0 Safari/537.36 Edg/142.0.0.0"
-                   }, data={
-                       "where": f"TMISM='{buffer}'",
-                       "OutFields": "*",
-                       "f": "json"
-                   })
-        if req.json()["features"] != []:
-            inst.level = req.json()["features"][0]["attributes"]["GRADE"]
-            if inst.level == " " or inst.level == None or inst.level == "":
-                inst.level = "未知"
-        time.sleep(0.05)
-        return inst
-    except Exception as e:
-        LOGGER.exception(e)
-        return inst
 
 def getSameCityStations(inst):
     try:
@@ -166,57 +143,44 @@ def getKyBureauBackup(inst):
         return inst
     if "客" not in inst.type:
         return inst
-    try:
-        # WIP: 显然这里开销有点巨大了
-        # 但是没办法，得节约内存
-        req = post("https://www.12306.cn/index/otn/index12306/queryAllCacheSaleTime")
-        for x in req.json()["data"]:
-            if x["station_telecode"] == inst.telecode:
-                inst.bureau = BUREAU_SHORT_CODE[x["bureau_code"]]
-                return inst
-    except Exception as e:
-        LOGGER.exception(e)
-        return inst
+    bureau = _loadKyBureauMap().get(restore_ky_telecode(inst.telecode))
+    if bureau:
+        inst.bureau = bureau
+    return inst
 
-def get95572TmismList():
-    try:
-        req = post("https://www.kyxtpt.com/base/api/v1/travel-train-station/page",
-                   headers={
-                       "6zubypya": " WECHAT:a8eb392ac90149b294bdf5b1b1180277",
-                       "deviceType": "WECHAT"
-                   },
-                   json={
-                       "status": "ENABLE",
-                       "pageSize": 999999999,
-                       "currentPage": 1,
-                       "telegraphCode": ""
-                   })
-        for x in req.json()["data"]["tableData"]:
-            tmism = int(x["trainStationCode"])
-            telecode = x["telegraphCode"]
-            if tmism >= 90000: # 正确的 TMISM 不使用 9XXXX 号段
-                continue
-            STATION_95572_TMISM_CACHE[telecode] = tmism
-        
-        req = post("https://www.kyxtpt.com/base/api/v1/travel-train-station/page",
-                   headers={
-                       "6zubypya:WECHAT": "a8eb392ac90149b294bdf5b1b1180277",
-                       "deviceType": "WECHAT"
-                   },
-                   json={
-                       "status": "DISABLE",
-                       "pageSize": 999999999,
-                       "currentPage": 1,
-                       "telegraphCode": ""
-                   })
-        for x in req.json()["data"]["tableData"]:
-            tmism = int(x["trainStationCode"])
-            telecode = x["telegraphCode"]
-            if tmism >= 90000: # 正确的 TMISM 不使用 9XXXX 号段
-                continue
-            STATION_95572_TMISM_CACHE[telecode] = tmism
-    except Exception as e:
-        LOGGER.exception(e)
+
+_KY_BUREAU_LOAD_LOCK = threading.Lock()
+
+
+def _loadKyBureauMap():
+    '''每批只拉取一次 12306 站点路局列表，避免逐站重复请求。'''
+    state = KY_BUREAU_CACHE
+    if state["loaded"] or state["attempted"]:
+        return state["byTelecode"]
+    with _KY_BUREAU_LOAD_LOCK:
+        if state["loaded"] or state["attempted"]:
+            return state["byTelecode"]
+        state["attempted"] = True
+        try:
+            req = post(
+                "https://www.12306.cn/index/otn/index12306/queryAllCacheSaleTime"
+            )
+            data = req.json()["data"]
+            mapping = {}
+            for x in data:
+                code = x.get("bureau_code")
+                telecode = restore_ky_telecode(x.get("station_telecode", ""))
+                if code in BUREAU_SHORT_CODE and telecode:
+                    mapping[telecode] = BUREAU_SHORT_CODE[code]
+        except Exception:
+            LOGGER.warning(
+                "本批路局备份不可用，受影响车站将缺少路局信息",
+                exc_info=True,
+            )
+            return state["byTelecode"]
+        state["byTelecode"].update(mapping)
+        state["loaded"] = True
+        return state["byTelecode"]
 
 def _merge_station_info(current, incoming):
     '''把两个来源的同电报码车站合并到 current，保留非空字段。'''
@@ -242,11 +206,11 @@ def _merge_station_info(current, incoming):
         current.type.remove("通")
 
 
-def stationTogether(failures=None):
+def stationTogether(enumeration=None):
     '''获取并合并车站列表；在内存中完成去重，不提前写入导出器。'''
     stations = {}
     for source in (getHYFWList, getKYFWList):
-        for incoming in source(failures):
+        for incoming in source(enumeration):
             incoming.telecode = fix_ky_telecode(incoming.telecode)  # 修复徐州东+雅周bug
             current = stations.get(incoming.telecode)
             if current is None:
